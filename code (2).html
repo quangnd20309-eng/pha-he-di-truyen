@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phả hệ Di truyền & Dự đoán Đời con</title>
+  <style>
+    :root {
+      --bg: #f1f5f9; --card: #ffffff; --ink: #0f172a; --muted: #64748b;
+      --line: #cbd5e1; --accent: #0f766e; --danger: #dc2626; --carrier: #eab308;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+    header { background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    header h1 { margin: 0; font-size: 16px; }
+    .meta { font-size: 12px; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: 380px 1fr; gap: 12px; padding: 12px; max-width: 1600px; margin: 0 auto; }
+    @media (max-width: 1024px) { .layout { grid-template-columns: 1fr; } }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 10px; }
+    .tab { padding: 7px 4px; border: 1px solid var(--line); background: #f8fafc; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: 600; color: var(--ink); }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    label { display: block; font-size: 11.5px; color: var(--muted); margin-top: 7px; font-weight: 500; }
+    input, select, textarea, button { width: 100%; padding: 6px 8px; margin-top: 3px; border: 1px solid var(--line); border-radius: 6px; font-size: 12.5px; background: #fff; font-family: inherit; }
+    input[type="range"] { padding: 0; }
+    textarea { min-height: 115px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+    button { background: var(--accent); color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    button:hover { opacity: 0.92; }
+    button.secondary { background: #334155; }
+    button.danger { background: var(--danger); }
+    button.ghost { background: #f1f5f9; color: var(--ink); border: 1px solid var(--line); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12px; }
+    .toolbar input, .toolbar select, .toolbar button { width: auto; margin: 0; }
+    .canvas-wrap { overflow: auto; max-height: 75vh; border: 1px dashed var(--line); border-radius: 8px; background: #fcfdff; position: relative; }
+    .box { margin-top: 10px; padding: 9px; border-radius: 8px; background: #f8fafc; border: 1px solid var(--line); font-size: 12px; line-height: 1.5; }
+    .hide { display: none; }
+    table.punnett { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11.5px; }
+    table.punnett th, table.punnett td { border: 1px solid var(--line); padding: 5px; text-align: center; }
+    table.punnett th { background: #e2e8f0; }
+    .pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Sơ đồ Phả hệ Di truyền & Dự đoán Đời con</h1>
+      <div class="meta" id="diseaseInfo"></div>
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+      <select id="diseaseSelect" style="width:auto; margin:0;" onchange="onDiseaseChange()">
+        <option value="hemophilia_a">Máu khó đông A — Xq28 (Lặn liên kết X)</option>
+        <option value="color_blindness">Mù màu đỏ-lục — Xq28 (Lặn liên kết X)</option>
+        <option value="duchenne">Loạn dưỡng cơ Duchenne — Xp21 (Lặn liên kết X)</option>
+        <option value="thalassemia">Thalassemia — NST 11 / 16 (Lặn thường)</option>
+        <option value="albinism">Bạch tạng — 11q14 (Lặn thường)</option>
+        <option value="huntington">Huntington — 4p16 (Trội thường)</option>
+        <option value="y_linked">Di truyền thẳng — NST Y (Liên kết Y)</option>
+      </select>
+      <button style="width:auto" onclick="downloadSelfHTML()">Tải index.html</button>
+      <button class="secondary" style="width:auto" onclick="exportJSON()">Xuất JSON</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="panel">
+      <div class="tabs">
+        <button type="button" class="tab active" id="tabSingle" onclick="switchTab('single')">1 người</button>
+        <button type="button" class="tab" id="tabWire" onclick="switchTab('wire')">Dây nối</button>
+        <button type="button" class="tab" id="tabPredict" onclick="switchTab('predict')">Đời con</button>
+        <button type="button" class="tab" id="tabBulk" onclick="switchTab('bulk')">Hàng loạt</button>
+      </div>
+
+      <!-- TAB 1: 1 NGƯỜI -->
+      <div id="paneSingle">
+        <input type="hidden" id="editId" />
+        <div class="row">
+          <div><label>ID</label><input id="idInput" placeholder="m1" /></div>
+          <div><label>Thế hệ (hàng ngang)</label><input id="genInput" type="number" min="1" max="15" value="1" /></div>
+        </div>
+        <label>Họ tên</label><input id="nameInput" placeholder="Nguyễn Văn A" />
+        <div class="row">
+          <div><label>Giới tính</label><select id="sexInput"><option value="M">Nam (Vuông)</option><option value="F">Nữ (Tròn)</option></select></div>
+          <div>
+            <label>Kiểu hình</label>
+            <select id="statusInput">
+              <option value="normal">Bình thường</option>
+              <option value="affected">Bị bệnh</option>
+              <option value="carrier">Mang gene (Carrier)</option>
+              <option value="unknown">Chưa rõ</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div><label>Cha</label><select id="fatherInput"></select></div>
+          <div><label>Mẹ</label><select id="motherInput"></select></div>
+        </div>
+        <div class="row" style="margin-top:9px;">
+          <button type="button" onclick="saveSingle()">Lưu thành viên</button>
+          <button type="button" class="secondary" onclick="clearSingle()">Tạo mới</button>
+        </div>
+        <button type="button" class="danger" style="margin-top:6px;" onclick="deleteSingle()">Xóa người đang chọn</button>
+      </div>
+
+      <!-- TAB 2: ĐIỀU KHIỂN DÂY NỐI -->
+      <div id="paneWire" class="hide">
+        <label>Kiểu đường nối phả hệ</label>
+        <select id="wireStyle" onchange="render()">
+          <option value="ortho">Góc vuông chuẩn y khoa</option>
+          <option value="curved">Đường cong mềm (tránh giao cắt)</option>
+          <option value="straight">Nối thẳng trực tiếp</option>
+        </select>
+
+        <label>Độ cao thanh ngang của nhánh đang chọn (<span id="laneVal">45</span>px)</label>
+        <input type="range" id="laneSlider" min="24" max="115" value="45" oninput="updateSelectedLane(this.value)" />
+        <div class="meta">Kéo thanh trượt để nâng/hạ đường nối của nhánh đang chọn tránh đè lên nhánh khác.</div>
+
+        <hr style="border:none; border-top:1px solid var(--line); margin:10px 0;" />
+        <label>Nối / Ngắt dây nhanh giữa 2 người</label>
+        <div class="row">
+          <select id="wireA"></select>
+          <select id="wireB"></select>
+        </div>
+        <div class="row" style="margin-top:7px;">
+          <button type="button" onclick="linkSpouse(false)">Nối vợ/chồng</button>
+          <button type="button" class="secondary" onclick="linkSpouse(true)">Cận huyết (đôi)</button>
+        </div>
+        <div class="row" style="margin-top:6px;">
+          <button type="button" class="ghost" onclick="linkParentChild()">A là Cha/Mẹ của B</button>
+          <button type="button" class="danger" onclick="unlinkPair()">Ngắt dây A – B</button>
+        </div>
+        <button type="button" class="ghost" style="margin-top:8px;" onclick="resetPositions()">Tự sắp xếp lại toàn bộ tọa độ</button>
+      </div>
+
+      <!-- TAB 3: DỰ ĐOÁN ĐỜI CON -->
+      <div id="panePredict" class="hide">
+        <label>Chọn Bố (hoặc giả định ngoài họ)</label>
+        <select id="predFather" onchange="runPrediction()"></select>
+        <label>Chọn Mẹ (hoặc giả định ngoài họ)</label>
+        <select id="predMother" onchange="runPrediction()"></select>
+        <div class="box" id="predictResult"></div>
+      </div>
+
+      <!-- TAB 4: NHẬP HÀNG LOẠT -->
+      <div id="paneBulk" class="hide">
+        <div class="meta">Mỗi dòng: <code>ID, Tên, M/F, ThếHệ, ID_Cha, ID_Mẹ, normal/affected/carrier/unknown</code></div>
+        <textarea id="bulkText"></textarea>
+        <div class="row" style="margin-top:8px;">
+          <button type="button" onclick="applyBulk(false)">Ghi đè</button>
+          <button type="button" class="secondary" onclick="applyBulk(true)">Nối thêm</button>
+        </div>
+      </div>
+
+      <div class="box" id="solverBox">Bấm vào một cá thể trên sơ đồ để xem suy luận kiểu gene, hoặc kéo thả để di chuyển vị trí.</div>
+    </aside>
+
+    <main class="panel">
+      <div class="toolbar">
+        <input id="searchInput" placeholder="Tìm tên hoặc ID..." oninput="render()" />
+        <select id="filterStatus" onchange="render()">
+          <option value="all">Mọi trạng thái</option>
+          <option value="affected">Bị bệnh</option>
+          <option value="carrier">Mang gene</option>
+          <option value="normal">Bình thường</option>
+        </select>
+        <button type="button" class="ghost" id="dragToggleBtn" onclick="toggleDragMode()">Chế độ: Kéo thả tự do (Bật)</button>
+        <span class="meta" id="countLabel"></span>
+      </div>
+      <div class="canvas-wrap" id="canvasWrap">
+        <svg id="pedigreeSvg" width="1250" height="620"></svg>
+      </div>
+    </main>
+  </div>
+
+  <script type="application/json" id="initial-state">
+  {
+    "disease": "hemophilia_a",
+    "wireStyle": "ortho",
+    "consanguineous": [],
+    "coupleLanes": {},
+    "members": [
+      {"id":"g1_1","name":"Cụ ông","sex":"M","gen":1,"fatherId":"","motherId":"","status":"normal","x":260,"y":85},
+      {"id":"g1_2","name":"Cụ bà","sex":"F","gen":1,"fatherId":"","motherId":"","status":"carrier","x":390,"y":85},
+      {"id":"g2_1","name":"Bác cả","sex":"M","gen":2,"fatherId":"g1_1","motherId":"g1_2","status":"affected","x":180,"y":245},
+      {"id":"g2_4","name":"Dâu trưởng","sex":"F","gen":2,"fatherId":"","motherId":"","status":"normal","x":305,"y":245},
+      {"id":"g2_2","name":"Chú hai","sex":"M","gen":2,"fatherId":"g1_1","motherId":"g1_2","status":"normal","x":445,"y":245},
+      {"id":"g2_3","name":"Cô ba","sex":"F","gen":2,"fatherId":"g1_1","motherId":"g1_2","status":"carrier","x":575,"y":245},
+      {"id":"g3_1","name":"Cháu đích tôn","sex":"M","gen":3,"fatherId":"g2_1","motherId":"g2_4","status":"normal","x":180,"y":405},
+      {"id":"g3_2","name":"Cháu gái","sex":"F","gen":3,"fatherId":"g2_1","motherId":"g2_4","status":"carrier","x":305,"y":405}
+    ]
+  }
+  </script>
+
+  <script>
+    const DISEASES = {
+      hemophilia_a: { name: 'Máu khó đông A', chr: 'Xq28', mode: 'x_recessive', label: 'Lặn liên kết X' },
+      color_blindness: { name: 'Mù màu đỏ-lục', chr: 'Xq28', mode: 'x_recessive', label: 'Lặn liên kết X' },
+      duchenne: { name: 'Loạn dưỡng cơ Duchenne', chr: 'Xp21', mode: 'x_recessive', label: 'Lặn liên kết X' },
+      thalassemia: { name: 'Thalassemia', chr: 'NST 11 / 16', mode: 'ar', label: 'Lặn thường' },
+      albinism: { name: 'Bạch tạng', chr: '11q14', mode: 'ar', label: 'Lặn thường' },
+      huntington: { name: 'Huntington', chr: '4p16', mode: 'ad', label: 'Trội thường' },
+      y_linked: { name: 'Di truyền thẳng', chr: 'NST Y', mode: 'y_linked', label: 'Liên kết Y' }
+    };
+
+    let state = JSON.parse(document.getElementById('initial-state').textContent);
+    state.consanguineous = state.consanguineous || [];
+    state.coupleLanes = state.coupleLanes || {};
+    let selectedId = state.members[0]?.id || '';
+    let dragEnabled = true;
+    let draggingId = null;
+
+    function switchTab(name) {
+      ['single', 'wire', 'predict', 'bulk'].forEach(t => {
+        document.getElementById('tab' + t[0].toUpperCase() + t.slice(1)).classList.toggle('active', t === name);
+        document.getElementById('pane' + t[0].toUpperCase() + t.slice(1)).classList.toggle('hide', t !== name);
+      });
+      if (name === 'predict') runPrediction();
+    }
+
+    function toggleDragMode() {
+      dragEnabled = !dragEnabled;
+      document.getElementById('dragToggleBtn').textContent = `Chế độ: Kéo thả tự do (${dragEnabled ? 'Bật' : 'Tắt'})`;
+    }
+
+    function onDiseaseChange() {
+      state.disease = document.getElementById('diseaseSelect').value;
+      const d = DISEASES[state.disease];
+      document.getElementById('diseaseInfo').textContent = `Bệnh: ${d.name} · NST: ${d.chr} · ${d.label}`;
+      render();
+      runPrediction();
+    }
+
+    function ensureCoordinates(forceReset = false) {
+      const gens = [...new Set(state.members.map(m => m.gen))].sort((a, b) => a - b);
+      gens.forEach((g, gi) => {
+        const list = state.members.filter(m => m.gen === g);
+        const y = 85 + gi * 160;
+        list.forEach((m, i) => {
+          if (forceReset || typeof m.x !== 'number' || typeof m.y !== 'number') {
+            m.x = 130 + i * 135;
+            m.y = y;
+          }
+        });
+      });
+    }
+
+    function resetPositions() {
+      ensureCoordinates(true);
+      render();
+    }
+
+    function syncBulkTextarea() {
+      document.getElementById('bulkText').value = state.members
+        .map(m => `${m.id}, ${m.name}, ${m.sex}, ${m.gen}, ${m.fatherId || ''}, ${m.motherId || ''}, ${m.status}`)
+        .join('\n');
+    }
+
+    function applyBulk(append) {
+      const lines = document.getElementById('bulkText').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = lines.map((line, i) => {
+        const [id, name, sex, gen, fatherId, motherId, status] = line.split(',').map(s => (s || '').trim());
+        const existing = state.members.find(x => x.id === id);
+        return {
+          id: id || `m_${Date.now()}_${i}`,
+          name: name || `Người ${i + 1}`,
+          sex: (sex || 'M').toUpperCase() === 'F' ? 'F' : 'M',
+          gen: Number(gen) || 1,
+          fatherId: fatherId || '',
+          motherId: motherId || '',
+          status: ['normal', 'affected', 'carrier', 'unknown'].includes(status) ? status : 'normal',
+          x: existing?.x,
+          y: existing?.y
+        };
+      });
+      if (append) {
+        const map = new Map(state.members.map(m => [m.id, m]));
+        parsed.forEach(m => map.set(m.id, m));
+        state.members = [...map.values()];
+      } else {
+        state.members = parsed;
+      }
+      ensureCoordinates(false);
+      render();
+    }
+
+    function refreshSelects() {
+      const males = state.members.filter(m => m.sex === 'M');
+      const females = state.members.filter(m => m.sex === 'F');
+      const opts = list => list.map(m => `<option value="${m.id}">${m.name} (${m.id}, G${m.gen})</option>`).join('');
+      const allOpts = opts(state.members);
+
+      document.getElementById('fatherInput').innerHTML = '<option value="">-- Không rõ --</option>' + opts(males);
+      document.getElementById('motherInput').innerHTML = '<option value="">-- Không rõ --</option>' + opts(females);
+      document.getElementById('wireA').innerHTML = allOpts;
+      document.getElementById('wireB').innerHTML = allOpts;
+
+      const curPF = document.getElementById('predFather').value;
+      const curPM = document.getElementById('predMother').value;
+      document.getElementById('predFather').innerHTML =
+        opts(males) +
+        '<option value="ext_m_normal">[Ngoài họ] Nam bình thường</option>' +
+        '<option value="ext_m_carrier">[Ngoài họ] Nam mang gene lặn</option>' +
+        '<option value="ext_m_affected">[Ngoài họ] Nam bị bệnh</option>';
+      document.getElementById('predMother').innerHTML =
+        opts(females) +
+        '<option value="ext_f_normal">[Ngoài họ] Nữ bình thường</option>' +
+        '<option value="ext_f_carrier">[Ngoài họ] Nữ mang gene (Carrier)</option>' +
+        '<option value="ext_f_affected">[Ngoài họ] Nữ bị bệnh</option>';
+      if (curPF) document.getElementById('predFather').value = curPF;
+      if (curPM) document.getElementById('predMother').value = curPM;
+    }
+
+    function saveSingle() {
+      const oldId = document.getElementById('editId').value;
+      const newId = document.getElementById('idInput').value.trim() || oldId || `m_${Date.now()}`;
+      const existing = state.members.find(m => m.id === (oldId || newId));
+      const gen = Number(document.getElementById('genInput').value) || 1;
+      const member = {
+        id: newId,
+        name: document.getElementById('nameInput').value.trim() || 'Thành viên',
+        sex: document.getElementById('sexInput').value,
+        gen,
+        fatherId: document.getElementById('fatherInput').value,
+        motherId: document.getElementById('motherInput').value,
+        status: document.getElementById('statusInput').value,
+        x: existing ? existing.x : 140 + (state.members.length % 7) * 130,
+        y: existing && existing.gen === gen ? existing.y : 85 + (gen - 1) * 160
+      };
+      const idx = state.members.findIndex(m => m.id === (oldId || newId));
+      if (idx >= 0) state.members[idx] = member;
+      else state.members.push(member);
+      render();
+      selectMember(member.id);
+    }
+
+    function clearSingle() {
+      ['editId', 'idInput', 'nameInput'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('genInput').value = '1';
+      document.getElementById('statusInput').value = 'normal';
+    }
+
+    function deleteSingle() {
+      const id = document.getElementById('editId').value;
+      if (!id) return;
+      state.members = state.members.filter(m => m.id !== id).map(m => ({
+        ...m,
+        fatherId: m.fatherId === id ? '' : m.fatherId,
+        motherId: m.motherId === id ? '' : m.motherId
+      }));
+      clearSingle();
+      render();
+    }
+
+    function selectMember(id) {
+      const m = state.members.find(x => x.id === id);
+      if (!m) return;
+      selectedId = id;
+      document.getElementById('editId').value = m.id;
+      document.getElementById('idInput').value = m.id;
+      document.getElementById('nameInput').value = m.name;
+      document.getElementById('sexInput').value = m.sex;
+      document.getElementById('genInput').value = m.gen;
+      document.getElementById('fatherInput').value = m.fatherId || '';
+      document.getElementById('motherInput').value = m.motherId || '';
+      document.getElementById('statusInput').value = m.status;
+      document.getElementById('wireA').value = m.id;
+
+      const coupleKey = getCoupleKeyForMember(m);
+      const lane = coupleKey && state.coupleLanes[coupleKey] ? state.coupleLanes[coupleKey] : 45;
+      document.getElementById('laneSlider').value = lane;
+      document.getElementById('laneVal').textContent = lane;
+
+      document.getElementById('solverBox').innerHTML = solveMember(m);
+      render();
+    }
+
+    function getCoupleKeyForMember(m) {
+      if (m.fatherId && m.motherId) return `${m.fatherId}|${m.motherId}`;
+      const child = state.members.find(c => (c.fatherId === m.id || c.motherId === m.id) && c.fatherId && c.motherId);
+      return child ? `${child.fatherId}|${child.motherId}` : null;
+    }
+
+    function updateSelectedLane(val) {
+      document.getElementById('laneVal').textContent = val;
+      const m = state.members.find(x => x.id === selectedId);
+      if (!m) return;
+      const key = getCoupleKeyForMember(m);
+      if (key) {
+        state.coupleLanes[key] = Number(val);
+        render();
+      }
+    }
+
+    function linkSpouse(isConsang) {
+      const a = state.members.find(m => m.id === document.getElementById('wireA').value);
+      const b = state.members.find(m => m.id === document.getElementById('wireB').value);
+      if (!a || !b || a.id === b.id || a.sex === b.sex) return alert('Hãy chọn 1 Nam và 1 Nữ khác nhau.');
+      const father = a.sex === 'M' ? a : b;
+      const mother = a.sex === 'F' ? a : b;
+      const key = `${father.id}|${mother.id}`;
+      // Tạo 1 người con mẫu nếu cặp này chưa có con để hiển thị dây hôn nhân
+      const hasKid = state.members.some(c => c.fatherId === father.id && c.motherId === mother.id);
+      if (!hasKid) {
+        const gen = Math.max(father.gen, mother.gen) + 1;
+        state.members.push({
+          id: `c_${Date.now()}`,
+          name: 'Con chung',
+          sex: 'M',
+          gen,
+          fatherId: father.id,
+          motherId: mother.id,
+          status: 'normal',
+          x: (father.x + mother.x) / 2,
+          y: Math.max(father.y, mother.y) + 160
+        });
+      }
+      if (isConsang && !state.consanguineous.includes(key)) state.consanguineous.push(key);
+      if (!isConsang) state.consanguineous = state.consanguineous.filter(k => k !== key);
+      render();
+    }
+
+    function linkParentChild() {
+      const parent = state.members.find(m => m.id === document.getElementById('wireA').value);
+      const child = state.members.find(m => m.id === document.getElementById('wireB').value);
+      if (!parent || !child || parent.id === child.id) return;
+      if (parent.sex === 'M') child.fatherId = parent.id;
+      else child.motherId = parent.id;
+      render();
+    }
+
+    function unlinkPair() {
+      const aId = document.getElementById('wireA').value;
+      const bId = document.getElementById('wireB').value;
+      state.members.forEach(m => {
+        if ((m.fatherId === aId && m.motherId === bId) || (m.fatherId === bId && m.motherId === aId)) {
+          m.fatherId = ''; m.motherId = '';
+        }
+        if (m.id === bId && m.fatherId === aId) m.fatherId = '';
+        if (m.id === bId && m.motherId === aId) m.motherId = '';
+      });
+      state.consanguineous = state.consanguineous.filter(k => k !== `${aId}|${bId}` && k !== `${bId}|${aId}`);
+      render();
+    }
+
+    // --- SUY LUẬN KIỂU GENE ---
+    function inferGenotypeDist(m) {
+      const d = DISEASES[state.disease];
+      const children = state.members.filter(c => c.fatherId === m.id || c.motherId === m.id);
+      const hasAffectedChild = children.some(c => c.status === 'affected');
+      const father = state.members.find(p => p.id === m.fatherId);
+      const mother = state.members.find(p => p.id === m.motherId);
+
+      if (d.mode === 'x_recessive') {
+        if (m.sex === 'M') {
+          return m.status === 'affected' ? [{ g: 'XᵃY', p: 1 }] : [{ g: 'XᴬY', p: 1 }];
+        }
+        if (m.status === 'affected') return [{ g: 'XᵃXᵃ', p: 1 }];
+        if (m.status === 'carrier' || hasAffectedChild || father?.status === 'affected') {
+          return [{ g: 'XᴬXᵃ', p: 1 }];
+        }
+        if (mother && (mother.status === 'carrier' || mother.status === 'affected')) {
+          return [{ g: 'XᴬXᴬ', p: 0.5 }, { g: 'XᴬXᵃ', p: 0.5 }];
+        }
+        return [{ g: 'XᴬXᴬ', p: 0.85 }, { g: 'XᴬXᵃ', p: 0.15 }];
+      }
+
+      if (d.mode === 'y_linked') {
+        if (m.sex === 'M') return m.status === 'affected' ? [{ g: 'XYᵃ', p: 1 }] : [{ g: 'XY', p: 1 }];
+        return [{ g: 'XX', p: 1 }];
+      }
+
+      if (d.mode === 'ar') {
+        if (m.status === 'affected') return [{ g: 'aa', p: 1 }];
+        if (m.status === 'carrier' || hasAffectedChild || father?.status === 'affected' || mother?.status === 'affected') {
+          return [{ g: 'Aa', p: 1 }];
+        }
+        const hasAffectedSib = state.members.some(s => s.id !== m.id && s.fatherId && s.fatherId === m.fatherId && s.motherId === m.motherId && s.status === 'affected');
+        if (hasAffectedSib) return [{ g: 'AA', p: 1 / 3 }, { g: 'Aa', p: 2 / 3 }];
+        return [{ g: 'AA', p: 0.85 }, { g: 'Aa', p: 0.15 }];
+      }
+
+      // Trội thường (ad)
+      if (m.status === 'affected') return [{ g: 'Aa', p: 0.9 }, { g: 'AA', p: 0.1 }];
+      return [{ g: 'aa', p: 1 }];
+    }
+
+    function solveMember(m) {
+      const dist = inferGenotypeDist(m);
+      const label = dist.map(x => `<b>${x.g}</b> (${Math.round(x.p * 100)}%)`).join(' · ');
+      return `<strong>${m.name}</strong> (${m.id}, G${m.gen})<br>Kiểu gene dự đoán: ${label}`;
+    }
+
+    // --- DỰ ĐOÁN ĐỜI CON (PUNNETT) ---
+    function getExternalDist(code) {
+      const d = DISEASES[state.disease];
+      if (d.mode === 'x_recessive') {
+        if (code === 'ext_m_affected') return [{ g: 'XᵃY', p: 1 }];
+        if (code.startsWith('ext_m')) return [{ g: 'XᴬY', p: 1 }];
+        if (code === 'ext_f_affected') return [{ g: 'XᵃXᵃ', p: 1 }];
+        if (code === 'ext_f_carrier') return [{ g: 'XᴬXᵃ', p: 1 }];
+        return [{ g: 'XᴬXᴬ', p: 1 }];
+      }
+      if (d.mode === 'y_linked') {
+        return code === 'ext_m_affected' ? [{ g: 'XYᵃ', p: 1 }] : code.startsWith('ext_m') ? [{ g: 'XY', p: 1 }] : [{ g: 'XX', p: 1 }];
+      }
+      if (d.mode === 'ar') {
+        if (code.endsWith('affected')) return [{ g: 'aa', p: 1 }];
+        if (code.endsWith('carrier')) return [{ g: 'Aa', p: 1 }];
+        return [{ g: 'AA', p: 1 }];
+      }
+      return code.endsWith('affected') ? [{ g: 'Aa', p: 1 }] : [{ g: 'aa', p: 1 }];
+    }
+
+    function gametesOf(geno) {
+      if (geno === 'XᴬY') return ['Xᴬ', 'Y'];
+      if (geno === 'XᵃY') return ['Xᵃ', 'Y'];
+      if (geno === 'XᴬXᴬ') return ['Xᴬ', 'Xᴬ'];
+      if (geno === 'XᴬXᵃ') return ['Xᴬ', 'Xᵃ'];
+      if (geno === 'XᵃXᵃ') return ['Xᵃ', 'Xᵃ'];
+      if (geno === 'XYᵃ') return ['X', 'Yᵃ'];
+      if (geno === 'XY') return ['X', 'Y'];
+      if (geno === 'XX') return ['X', 'X'];
+      if (geno === 'AA') return ['A', 'A'];
+      if (geno === 'Aa') return ['A', 'a'];
+      if (geno === 'aa') return ['a', 'a'];
+      return ['A', 'A'];
+    }
+
+    function classifyChild(g1, g2) {
+      const d = DISEASES[state.disease];
+      if (d.mode === 'x_recessive') {
+        const pair = [g1, g2].sort().join('');
+        if (pair === 'XᵃY') return { geno: 'XᵃY', sex: 'Nam', state: 'affected' };
+        if (pair === 'XᴬY') return { geno: 'XᴬY', sex: 'Nam', state: 'normal' };
+        if (pair === 'XᵃXᵃ') return { geno: 'XᵃXᵃ', sex: 'Nữ', state: 'affected' };
+        if (pair === 'XᴬXᵃ') return { geno: 'XᴬXᵃ', sex: 'Nữ', state: 'carrier' };
+        return { geno: 'XᴬXᴬ', sex: 'Nữ', state: 'normal' };
+      }
+      if (d.mode === 'y_linked') {
+        const pair = [g1, g2].sort().join('');
+        if (pair === 'XYᵃ') return { geno: 'XYᵃ', sex: 'Nam', state: 'affected' };
+        if (pair === 'XY') return { geno: 'XY', sex: 'Nam', state: 'normal' };
+        return { geno: 'XX', sex: 'Nữ', state: 'normal' };
+      }
+      const pair = [g1, g2].sort().join(''); // 'AA', 'Aa', 'aa'
+      if (d.mode === 'ar') {
+        if (pair === 'aa') return { geno: 'aa', sex: 'Chung', state: 'affected' };
+        if (pair === 'Aa') return { geno: 'Aa', sex: 'Chung', state: 'carrier' };
+        return { geno: 'AA', sex: 'Chung', state: 'normal' };
+      }
+      // ad
+      if (pair === 'aa') return { geno: 'aa', sex: 'Chung', state: 'normal' };
+      return { geno: pair, sex: 'Chung', state: 'affected' };
+    }
+
+    function runPrediction() {
+      const fVal = document.getElementById('predFather').value;
+      const mVal = document.getElementById('predMother').value;
+      const fMember = state.members.find(x => x.id === fVal);
+      const mMember = state.members.find(x => x.id === mVal);
+      const fDist = fMember ? inferGenotypeDist(fMember) : getExternalDist(fVal || 'ext_m_normal');
+      const mDist = mMember ? inferGenotypeDist(mMember) : getExternalDist(mVal || 'ext_f_normal');
+
+      let pAffected = 0, pCarrier = 0, pNormal = 0;
+      const detailMap = new Map();
+
+      fDist.forEach(fd => {
+        mDist.forEach(md => {
+          const w = fd.p * md.p * 0.25;
+          gametesOf(fd.g).forEach(gf => {
+            gametesOf(md.g).forEach(gm => {
+              const res = classifyChild(gf, gm);
+              if (res.state === 'affected') pAffected += w;
+              else if (res.state === 'carrier') pCarrier += w;
+              else pNormal += w;
+              const k = `${res.geno} (${res.sex})`;
+              detailMap.set(k, (detailMap.get(k) || 0) + w);
+            });
+          });
+        });
+      });
+
+      const pct = v => (v * 100).toFixed(1).replace(/\.0$/, '') + '%';
+      const rows = [...detailMap.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, v]) => `<tr><td><b>${k}</b></td><td>${pct(v)}</td></tr>`)
+        .join('');
+
+      document.getElementById('predictResult').innerHTML = `
+        <div><b>Bố:</b> ${fDist.map(x => `${x.g} (${pct(x.p)})`).join(' / ')}</div>
+        <div><b>Mẹ:</b> ${mDist.map(x => `${x.g} (${pct(x.p)})`).join(' / ')}</div>
+        <div style="margin:7px 0; display:flex; gap:6px; flex-wrap:wrap;">
+          <span class="pill" style="background:#fee2e2;color:#991b1b;">Bị bệnh: ${pct(pAffected)}</span>
+          <span class="pill" style="background:#fef9c3;color:#854d0e;">Mang gene: ${pct(pCarrier)}</span>
+          <span class="pill" style="background:#dcfce7;color:#166534;">Bình thường: ${pct(pNormal)}</span>
+        </div>
+        <table class="punnett">
+          <thead><tr><th>Kiểu gene đời con</th><th>Xác suất</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    // --- VẼ SƠ ĐỒ & KÉO THẢ ---
+    function render() {
+      ensureCoordinates(false);
+      refreshSelects();
+      syncBulkTextarea();
+
+      const q = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+      const fStatus = document.getElementById('filterStatus').value;
+      const wireStyle = document.getElementById('wireStyle').value;
+      state.wireStyle = wireStyle;
+
+      const maxX = Math.max(1200, ...state.members.map(m => m.x + 140));
+      const maxY = Math.max(600, ...state.members.map(m => m.y + 120));
+
+      let lines = '';
+      const couples = [];
+      const seen = new Set();
+      state.members.forEach(m => {
+        if (m.fatherId && m.motherId) {
+          const key = `${m.fatherId}|${m.motherId}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            couples.push({ key, fatherId: m.fatherId, motherId: m.motherId });
+          }
+        }
+      });
+
+      couples.forEach((c, idx) => {
+        const fp = state.members.find(x => x.id === c.fatherId);
+        const mp = state.members.find(x => x.id === c.motherId);
+        if (!fp || !mp) return;
+        const isConsang = state.consanguineous.includes(c.key);
+        const isSelectedCouple = selectedId === fp.id || selectedId === mp.id;
+        const stroke = isSelectedCouple ? '#0f766e' : '#475569';
+        const sw = isSelectedCouple ? 2.4 : 1.8;
+
+        // Đường nối vợ chồng
+        if (isConsang) {
+          lines += `<line x1="${fp.x}" y1="${fp.y - 3}" x2="${mp.x}" y2="${mp.y - 3}" stroke="${stroke}" stroke-width="${sw}" />`;
+          lines += `<line x1="${fp.x}" y1="${fp.y + 3}" x2="${mp.x}" y2="${mp.y + 3}" stroke="${stroke}" stroke-width="${sw}" />`;
+        } else {
+          lines += `<line x1="${fp.x}" y1="${fp.y}" x2="${mp.x}" y2="${mp.y}" stroke="${stroke}" stroke-width="${sw}" />`;
+        }
+
+        const midX = (fp.x + mp.x) / 2;
+        const midY = (fp.y + mp.y) / 2;
+        const laneOffset = state.coupleLanes[c.key] || (44 + (idx % 4) * 12);
+        const kids = state.members.filter(k => k.fatherId === c.fatherId && k.motherId === c.motherId);
+
+        kids.forEach(k => {
+          const barY = k.y - laneOffset;
+          if (wireStyle === 'straight') {
+            lines += `<line x1="${midX}" y1="${midY}" x2="${k.x}" y2="${k.y - 18}" stroke="${stroke}" stroke-width="${sw}" />`;
+          } else if (wireStyle === 'curved') {
+            lines += `<path d="M ${midX} ${midY} C ${midX} ${barY}, ${k.x} ${barY}, ${k.x} ${k.y - 18}" fill="none" stroke="${stroke}" stroke-width="${sw}" />`;
+          } else {
+            lines += `<path d="M ${midX} ${midY} V ${barY} H ${k.x} V ${k.y - 18}" fill="none" stroke="${stroke}" stroke-width="${sw}" />`;
+          }
+        });
+      });
+
+      // Trường hợp chỉ có 1 cha hoặc 1 mẹ
+      state.members.forEach(k => {
+        if ((k.fatherId && !k.motherId) || (!k.fatherId && k.motherId)) {
+          const p = state.members.find(x => x.id === (k.fatherId || k.motherId));
+          if (p) {
+            const barY = k.y - 44;
+            lines += `<path d="M ${p.x} ${p.y + 18} V ${barY} H ${k.x} V ${k.y - 18}" fill="none" stroke="#64748b" stroke-width="1.6" stroke-dasharray="4,3" />`;
+          }
+        }
+      });
+
+      let visibleCount = 0;
+      let nodes = '';
+      state.members.forEach(m => {
+        const match = (!q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q))
+          && (fStatus === 'all' || m.status === fStatus);
+        if (match) visibleCount++;
+        const opacity = match ? 1 : 0.18;
+        const fill = m.status === 'affected' ? '#dc2626' : '#ffffff';
+        const isSel = m.id === selectedId;
+        const ring = isSel ? `<circle cx="${m.x}" cy="${m.y}" r="25" fill="none" stroke="#0f766e" stroke-width="2" stroke-dasharray="3,2" />` : '';
+        const shape = m.sex === 'M'
+          ? `<rect x="${m.x - 18}" y="${m.y - 18}" width="36" height="36" fill="${fill}" stroke="#0f172a" stroke-width="2.2" />`
+          : `<circle cx="${m.x}" cy="${m.y}" r="18" fill="${fill}" stroke="#0f172a" stroke-width="2.2" />`;
+        const dot = m.status === 'carrier' ? `<circle cx="${m.x}" cy="${m.y}" r="6" fill="#eab308" />` : '';
+        nodes += `
+          <g opacity="${opacity}" style="cursor:${dragEnabled ? 'grab' : 'pointer'}"
+             onmousedown="startDrag(event, '${m.id}')" onclick="selectMember('${m.id}')">
+            ${ring}${shape}${dot}
+            <text x="${m.x}" y="${m.y + 33}" text-anchor="middle" font-size="11.5" font-weight="${isSel ? '700' : '500'}" fill="#0f172a">${m.name}</text>
+          </g>`;
+      });
+
+      const svg = document.getElementById('pedigreeSvg');
+      svg.setAttribute('width', maxX);
+      svg.setAttribute('height', maxY);
+      svg.innerHTML = lines + nodes;
+      document.getElementById('countLabel').textContent = `Hiển thị ${visibleCount}/${state.members.length} người`;
+    }
+
+    function startDrag(e, id) {
+      selectMember(id);
+      if (!dragEnabled) return;
+      draggingId = id;
+    }
+
+    window.addEventListener('mousemove', e => {
+      if (!draggingId) return;
+      const svg = document.getElementById('pedigreeSvg');
+      const rect = svg.getBoundingClientRect();
+      const m = state.members.find(x => x.id === draggingId);
+      if (!m) return;
+      m.x = Math.max(40, Math.round(e.clientX - rect.left));
+      m.y = Math.max(40, Math.round(e.clientY - rect.top));
+      render();
+    });
+
+    window.addEventListener('mouseup', () => { draggingId = null; });
+
+    function downloadFile(name, content, type) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type }));
+      a.download = name;
+      a.click();
+    }
+    function exportJSON() { downloadFile('pha-he.json', JSON.stringify(state, null, 2), 'application/json'); }
+    function downloadSelfHTML() {
+      const clone = document.documentElement.cloneNode(true);
+      clone.querySelector('#pedigreeSvg').innerHTML = '';
+      clone.querySelector('#initial-state').textContent = JSON.stringify(state, null, 2);
+      downloadFile('index.html', '<!DOCTYPE html>\n' + clone.outerHTML, 'text/html;charset=utf-8');
+    }
+
+    document.getElementById('diseaseSelect').value = state.disease || 'hemophilia_a';
+    document.getElementById('wireStyle').value = state.wireStyle || 'ortho';
+    onDiseaseChange();
+    if (selectedId) selectMember(selectedId);
+  </script>
+</body>
+</html>
